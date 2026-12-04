@@ -92,6 +92,77 @@ FFB_FINGER_MAP = {
 #Number of touch values to send to gloves {pinky_palm, index_palm, thumb_top, index_top}
 NUM_TOUCH_DATA = 4
 
+# Touch array channel → Inspire tactile regions combined by max.
+# Per finger: tip = very end (3x3), top = fingertip pad (12x8),
+# palm = finger belly (10x8); the thumb also has a middle pad.
+TOUCH_CHANNEL_REGIONS = {
+    'top': (
+        ('palm_pinky',), ('palm_index',),
+        ('fingerfive_top_touch',), ('fingerfour_top_touch',),
+    ),
+    'all': (
+        ('palm_pinky',), ('palm_index',),
+        ('fingerfive_tip_touch', 'fingerfive_top_touch',
+         'fingerfive_middle_touch', 'fingerfive_palm_touch'),
+        ('fingerfour_tip_touch', 'fingerfour_top_touch', 'fingerfour_palm_touch'),
+    ),
+}
+TOUCH_FINGER_REGIONS = (
+    'fingerfive_tip_touch', 'fingerfive_top_touch', 'fingerfive_middle_touch',
+    'fingerfive_palm_touch', 'fingerfour_tip_touch', 'fingerfour_top_touch',
+    'fingerfour_palm_touch',
+)
+
+
+def _top5_mean(values):
+    return float(np.mean(np.sort(np.asarray(values, dtype=float).ravel())[-5:]))
+
+
+def touch_region_values(touch_data):
+    """Inspire touch message → {region: mean of its 5 highest taxels}."""
+    values = {}
+    if hasattr(touch_data, 'palm_touch') and len(touch_data.palm_touch) == 112:
+        palm = np.array(touch_data.palm_touch).reshape(8, 14)
+        values['palm_pinky'] = _top5_mean(palm[:, :7])
+        values['palm_index'] = _top5_mean(palm[:, 7:])
+    for name in TOUCH_FINGER_REGIONS:
+        data = getattr(touch_data, name, None)
+        if data is not None and len(data) > 0:
+            values[name] = _top5_mean(data)
+    return values
+
+
+class TouchBaseline:
+    """Resting level of each tactile region, averaged over the first
+    duration_s of messages (hand must not touch anything then)."""
+
+    def __init__(self, duration_s):
+        self.duration_s = float(duration_s)
+        self.values = {}
+        self._sums = {}
+        self._count = 0
+        self._start = None
+        self.ready = self.duration_s <= 0.0
+
+    def update(self, region_values):
+        """Feed one message; True once the baseline should be subtracted."""
+        if self.duration_s <= 0.0:
+            return False
+        if self.ready:
+            return True
+        now = time.monotonic()
+        if self._start is None:
+            self._start = now
+        for name, value in region_values.items():
+            self._sums[name] = self._sums.get(name, 0.0) + value
+        self._count += 1
+        if now - self._start >= self.duration_s:
+            self.values = {name: s / self._count for name, s in self._sums.items()}
+            self.ready = True
+            logger_mp.info("[SenseGlove] Touch baseline: "
+                           + ", ".join(f"{k}={v:.0f}" for k, v in self.values.items()))
+        return False
+
 # Nova 2 LRA motor (vibration_commands order) → index in the touch array
 VIBRATION_MOTOR_TOUCH_IDX = {
     'thumb_tip':  2,
@@ -587,6 +658,10 @@ class Inspire_Controller_SenseGlove:
         self.fps = float(profile['timing']['control_fps']) if fps is None else fps
         self.simulation_mode = simulation_mode
         self._touch_cfg = profile['touch']
+        if self._touch_cfg['regions'] not in TOUCH_CHANNEL_REGIONS:
+            raise ValueError(f"touch.regions must be top or all, got {self._touch_cfg['regions']!r}")
+        self._touch_baseline = {side: TouchBaseline(self._touch_cfg['baseline_s'])
+                                for side in ('left', 'right')}
         self._force_set, self._speed_set = profile.inspire_settings()
         self._settings_resend_s = float(profile['inspire']['resend_s'])
         set_senseglove_mount_offset(profile['mount_offset'])
@@ -756,7 +831,7 @@ class Inspire_Controller_SenseGlove:
                         #logger_mp.info(f"[SenseGlove] force_act L: {list(left_msg.force_act)}")
             if left_touch_msg is not None:
                 with self.left_hand_touch_array.get_lock():
-                    left_touch_data = self._process_touch_data(left_touch_msg)
+                    left_touch_data = self._process_touch_data(left_touch_msg, 'left')
                     for i in range(NUM_TOUCH_DATA):
                         self.left_hand_touch_array[i] = left_touch_data[i]           
                     #logger_mp.info(f"[SenseGlove] touch L: {list(left_touch_data)}")
@@ -777,30 +852,27 @@ class Inspire_Controller_SenseGlove:
                         force_logged = True
             if right_touch_msg is not None:
                 with self.right_hand_touch_array.get_lock():
-                    right_touch_data = self._process_touch_data(right_touch_msg)
+                    right_touch_data = self._process_touch_data(right_touch_msg, 'right')
                     for i in range(NUM_TOUCH_DATA):
                         self.right_hand_touch_array[i] = right_touch_data[i]
                     #logger_mp.info(f"[SenseGlove] touch R: {list(right_touch_data)}")
             time.sleep(0.002)
 
-    def _process_touch_data(self, touch_data):
+    def _process_touch_data(self, touch_data, side):
         """Map touch sensor array data to mean values in a compact array for 
            the SenseGlove
         """
-        touch_array = np.zeros(NUM_TOUCH_DATA)
-        if hasattr(touch_data, 'palm_touch'):
-            palm_touch_array = np.array(touch_data.palm_touch).reshape(8, 14)
-            palm_touch_pinky_mean = np.mean(np.sort(np.reshape(palm_touch_array[:, :7], -1))[-5:])
-            palm_touch_index_mean = np.mean(np.sort(np.reshape(palm_touch_array[:, 7:], -1))[-5:])
+        region_values = touch_region_values(touch_data)
+        baseline = self._touch_baseline[side]
+        if baseline.update(region_values):
+            region_values = {name: max(value - baseline.values.get(name, 0.0), 0.0)
+                             for name, value in region_values.items()}
 
-            touch_array[0] = palm_touch_pinky_mean 
-            touch_array[1] = palm_touch_index_mean 
-        if hasattr(touch_data, 'fingerfive_top_touch'):
-            thumb_touch_mean = np.mean(np.sort(touch_data.fingerfive_top_touch)[-5:])
-            touch_array[2] = thumb_touch_mean
-        if hasattr(touch_data, 'fingerfour_top_touch'):
-            index_touch_mean = np.mean(np.sort(touch_data.fingerfour_top_touch)[-5:])
-            touch_array[3] = index_touch_mean
+        regions = TOUCH_CHANNEL_REGIONS[self._touch_cfg['regions']]
+        touch_array = np.array([
+            max((region_values[name] for name in names if name in region_values), default=0.0)
+            for names in regions
+        ])
 
         deadzone = float(self._touch_cfg['deadzone'])
         usable_range = max(float(self._touch_cfg['max']) - deadzone, 1.0)

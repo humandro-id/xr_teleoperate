@@ -88,6 +88,13 @@ DEFAULT_PROFILE = {
         # Inspire tactile units → 0-100 vibration level
         'deadzone': 50,
         'max': 3300,
+        # Finger regions read per fingertip motor:
+        #   top: fingertip pad only
+        #   all: max of tip, pad and finger belly (and thumb middle pad)
+        'regions': 'top',
+        # Seconds at startup to measure each region's resting level, then
+        # subtracted; keep the hands free of contact. 0 disables it.
+        'baseline_s': 0.0,
     },
     'vibration': {
         # Inspire touch → Nova 2 LRA motors

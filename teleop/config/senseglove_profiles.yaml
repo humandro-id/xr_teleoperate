@@ -29,7 +29,10 @@
 #                   stall_speed (ángulo normalizado/s), hold_s,
 #                   stall_floor (freno mínimo 0-100 con el dedo trabado, solo gate: stall)
 #                   gain {thumb, index, middle, ring} (0 = desactiva ese freno)
-#   touch:          deadzone, max (unidades táctiles de la Inspire → nivel 0-100)
+#   touch:          deadzone, max (unidades táctiles de la Inspire → nivel 0-100),
+#                   regions (top: solo yema | all: extremo, yema y falange, la que más marque),
+#                   baseline_s (segundos al arrancar para medir y restar el reposo
+#                   de cada zona; las manos no deben tocar nada; 0 = no se resta)
 #   vibration:      enabled, frequency_hz, pulse_s,
 #                   gain {thumb_tip, index_tip, palm_index, palm_pinky} (0 = desactiva ese motor)
 #                   palm_with_tips: multiplica la palma mientras vibra alguna punta (0 = palma muda)
@@ -255,3 +258,10 @@ profiles:
     description: "SG-026 + palma muda mientras vibra alguna punta (la palma tapa a las puntas)"
     vibration:
       palm_with_tips: 0.0
+
+  SG-029:
+    base: SG-028
+    description: "SG-028 + tacto de todo el dedo (extremo, yema y falange) y reposo restado al arrancar (2 s)"
+    touch:
+      regions: all
+      baseline_s: 2.0
