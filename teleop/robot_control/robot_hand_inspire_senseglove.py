@@ -222,6 +222,9 @@ class SenseGloveROS2Bridge:
 
         self._yaw_range = {'left': _yaw(), 'right': _yaw()}
         self._pitch_range = {'left': _pitch(), 'right': _pitch()}
+        self._pitch_source = thumb_cfg['pitch_source']
+        if self._pitch_source not in ('max_abs', 'pip_dip'):
+            raise ValueError(f"mapping.thumb.pitch_source must be max_abs or pip_dip, got {self._pitch_source!r}")
         self._last_thumb_log = 0.0
 
         # ── Finger tracking subscribers ──
@@ -409,8 +412,13 @@ class SenseGloveROS2Bridge:
             if finger_norm[fname]:
                 result[i] = 1.0 - np.mean(finger_norm[fname])
 
-        if thumb_flex_abs:
-            curl = max(thumb_flex_abs)
+        if self._pitch_source == 'pip_dip':
+            pip_dip = [thumb_raw[j] for j in ('thumb_pip', 'thumb_dip') if j in thumb_raw]
+            curl = max(pip_dip) if pip_dip else None
+        else:
+            curl = max(thumb_flex_abs) if thumb_flex_abs else None
+
+        if curl is not None:
             self._pitch_range[side].update(curl)
             # High curl → Inspire closed (0)
             result[4] = self._pitch_range[side].normalize(curl, invert=True)

@@ -51,6 +51,11 @@ DEFAULT_PROFILE = {
             'adapt_inner_frac': 0.12,
             'adapt_min_span': 0.05,
             'pitch_close_frac': 0.28,
+            # Thumb curl fed to the pitch range:
+            #   max_abs: max |mcp|, |pip|, |dip| (original)
+            #   pip_dip: max of signed pip, dip. Nova 2 mcp is most negative
+            #            with the thumb open, so |mcp| inflates the open end.
+            'pitch_source': 'max_abs',
         },
     },
     'force_feedback': {

@@ -152,3 +152,11 @@ profiles:
     description: "Menos latencia + Inspire a velocidad máxima"
     inspire:
       speed_set: 1000
+
+  SG-016:
+    base: SG-000
+    description: "Pitch del pulgar solo con pip/dip (sin el mcp negativo que achica el recorrido)"
+    mapping:
+      thumb:
+        pitch_source: pip_dip
+        pitch_close_frac: 0.35
