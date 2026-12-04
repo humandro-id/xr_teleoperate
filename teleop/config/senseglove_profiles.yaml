@@ -160,3 +160,11 @@ profiles:
       thumb:
         pitch_source: pip_dip
         pitch_close_frac: 0.35
+
+  SG-017:
+    base: SG-016
+    description: "Pitch pip/dip (SG-016) + menos latencia: bridge 60 Hz y Inspire a velocidad máxima"
+    timing:
+      bridge_rate_hz: 60.0
+    inspire:
+      speed_set: 1000
