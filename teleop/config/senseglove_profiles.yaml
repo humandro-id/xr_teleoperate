@@ -126,3 +126,29 @@ profiles:
     description: "Inspire más lenta: movimientos suaves, menos golpe al contacto"
     inspire:
       speed_set: 500
+
+  SG-012:
+    base: SG-000
+    description: "Pitch del pulgar cierra antes: cierre completo al 55% del recorrido"
+    mapping:
+      thumb:
+        pitch_close_frac: 0.45
+
+  SG-013:
+    base: SG-000
+    description: "Pitch del pulgar muy agresivo: cierre completo al 40% del recorrido"
+    mapping:
+      thumb:
+        pitch_close_frac: 0.60
+
+  SG-014:
+    base: SG-000
+    description: "Menos latencia: bridge a 60 Hz (misma frecuencia que el guante)"
+    timing:
+      bridge_rate_hz: 60.0
+
+  SG-015:
+    base: SG-014
+    description: "Menos latencia + Inspire a velocidad máxima"
+    inspire:
+      speed_set: 1000
