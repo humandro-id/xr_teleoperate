@@ -210,9 +210,8 @@ class SenseGloveROS2Bridge:
         self._left_touch_arr = left_touch_array
         self._right_touch_arr = right_touch_array
         self._state_arr = {'left': left_state_array, 'right': right_state_array}
-        self._prev_act = {'left': None, 'right': None}
-        self._prev_act_t = {'left': None, 'right': None}
         self._stall_since = {'left': {}, 'right': {}}
+        self._stalled = {'left': set(), 'right': set()}
         self._last_brake_log = {'left': 0.0, 'right': 0.0}
         self._names_logged_l = False
         self._names_logged_r = False
@@ -312,8 +311,8 @@ class SenseGloveROS2Bridge:
             with self._right_force_arr.get_lock():
                 right_force = list(self._right_force_arr[:])
 
-            left_stalled = self._stalled_fingers('left', self._left_arr)
-            right_stalled = self._stalled_fingers('right', self._right_arr)
+            left_stalled = self._stalled_fingers('left', self._left_arr, left_force)
+            right_stalled = self._stalled_fingers('right', self._right_arr, right_force)
 
             left_brakes = self._force_to_brakes(left_force, left_stalled)
             right_brakes = self._force_to_brakes(right_force, right_stalled)
@@ -346,7 +345,7 @@ class SenseGloveROS2Bridge:
     def _log_brakes(self, side, force_act, stalled, brakes):
         """Twice a second while any finger is over the deadzone."""
         deadzone = float(self._ffb['deadzone'])
-        if not any(force_act[dof] > deadzone for dof, _ in FFB_FINGER_MAP.values()):
+        if not stalled and not any(force_act[dof] > deadzone for dof, _ in FFB_FINGER_MAP.values()):
             return
         now = time.monotonic()
         if now - self._last_brake_log[side] < 0.5:
@@ -359,10 +358,12 @@ class SenseGloveROS2Bridge:
         logger_mp.info(f"[SG brakes {side} {self._profile.id}] " + " | ".join(parts)
                        + f" | thumb_rot f={force_act[5]:.0f}")
 
-    def _stalled_fingers(self, side, cmd_arr):
-        """Fingers the Inspire is failing to close (held open of the command
-        and not moving) for at least hold_s. None when the gate is off or
-        there is no hand state."""
+    def _stalled_fingers(self, side, cmd_arr, force_act):
+        """Fingers the Inspire is failing to close: held open of the command
+        with contact force and not moving for hold_s. A stalled finger stays
+        stalled until the command opens back to within half of block_margin,
+        so angle noise and force ripple do not drop the brake mid-grip.
+        None when the gate is off or there is no hand state."""
         state_arr = self._state_arr[side]
         if self._ffb['gate'] != 'stall' or state_arr is None:
             return None
@@ -372,24 +373,37 @@ class SenseGloveROS2Bridge:
             act = list(state_arr[:])
         with cmd_arr.get_lock():
             cmd = list(cmd_arr[:])
-        prev, prev_t = self._prev_act[side], self._prev_act_t[side]
-        self._prev_act[side], self._prev_act_t[side] = act, now
 
-        stall_since = self._stall_since[side]
-        stalled = set()
-        if prev is None or now <= prev_t:
-            return stalled
-        dt = now - prev_t
+        margin = float(self._ffb['block_margin'])
+        hold_s = float(self._ffb['hold_s'])
+        # Allowed drift over the whole hold window (Inspire angles jitter ~0.015)
+        move_tol = float(self._ffb['stall_speed']) * hold_s
+        deadzone = float(self._ffb['deadzone'])
+        positive_only = self._ffb['force_sign'] == 'positive'
+        candidates = self._stall_since[side]
+        stalled = self._stalled[side]
         for finger, (inspire_dof, _) in FFB_FINGER_MAP.items():
-            blocked = act[inspire_dof] - cmd[inspire_dof] > float(self._ffb['block_margin'])
-            still = abs(act[inspire_dof] - prev[inspire_dof]) / dt < float(self._ffb['stall_speed'])
-            if not (blocked and still):
-                stall_since.pop(finger, None)
+            gap = act[inspire_dof] - cmd[inspire_dof]
+            if finger in stalled:
+                if gap < margin * 0.5:
+                    stalled.discard(finger)
                 continue
-            since = stall_since.setdefault(finger, now)
-            if now - since >= float(self._ffb['hold_s']):
+            if gap <= margin:
+                candidates.pop(finger, None)
+                continue
+            force = force_act[inspire_dof]
+            raw = max(force, 0.0) if positive_only else abs(force)
+            # force_act swings sign mid-grip (thumb especially): the peak over
+            # the window must clear the deadzone, not every sample
+            since, anchor, peak = candidates.get(finger, (now, act[inspire_dof], 0.0))
+            if abs(act[inspire_dof] - anchor) > move_tol:
+                since, anchor, peak = now, act[inspire_dof], 0.0
+            peak = max(peak, raw)
+            candidates[finger] = (since, anchor, peak)
+            if now - since >= hold_s and peak > deadzone:
+                candidates.pop(finger, None)
                 stalled.add(finger)
-        return stalled
+        return set(stalled)
 
     def _force_to_brakes(self, force_act, stalled=None):
         """Convert Inspire force_act[6] to SenseGlove 9-element haptics array.
@@ -411,9 +425,9 @@ class SenseGloveROS2Bridge:
                 continue
             force = force_act[inspire_dof]
             raw = max(force, 0.0) if positive_only else abs(force)
-            if raw <= deadzone:
+            if raw <= deadzone and stalled is None:
                 continue
-            level = (raw - deadzone) / usable_range * 100.0
+            level = max(raw - deadzone, 0.0) / usable_range * 100.0
             if stalled is not None:
                 level = max(level, float(self._ffb['stall_floor']))
             brakes[brake_idx] = float(np.clip(
