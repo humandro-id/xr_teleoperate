@@ -213,6 +213,7 @@ class SenseGloveROS2Bridge:
         self._prev_act = {'left': None, 'right': None}
         self._prev_act_t = {'left': None, 'right': None}
         self._stall_since = {'left': {}, 'right': {}}
+        self._last_brake_log = {'left': 0.0, 'right': 0.0}
         self._names_logged_l = False
         self._names_logged_r = False
         self._latest_left_msg = None
@@ -314,10 +315,12 @@ class SenseGloveROS2Bridge:
             left_stalled = self._stalled_fingers('left', self._left_arr)
             right_stalled = self._stalled_fingers('right', self._right_arr)
 
-            self._left_haptics_pub.publish(self._build_haptics_msg(
-                LEFT_HAPTICS_JOINTS, self._force_to_brakes(left_force, left_stalled)))
-            self._right_haptics_pub.publish(self._build_haptics_msg(
-                RIGHT_HAPTICS_JOINTS, self._force_to_brakes(right_force, right_stalled)))
+            left_brakes = self._force_to_brakes(left_force, left_stalled)
+            right_brakes = self._force_to_brakes(right_force, right_stalled)
+            self._left_haptics_pub.publish(self._build_haptics_msg(LEFT_HAPTICS_JOINTS, left_brakes))
+            self._right_haptics_pub.publish(self._build_haptics_msg(RIGHT_HAPTICS_JOINTS, right_brakes))
+            self._log_brakes('left', left_force, left_stalled, left_brakes)
+            self._log_brakes('right', right_force, right_stalled, right_brakes)
 
         # Publish vibration from Inspire touch sensors
         if self._vib['enabled'] and self._left_touch_arr is not None:
@@ -339,6 +342,22 @@ class SenseGloveROS2Bridge:
             for motor, touch_idx in VIBRATION_MOTOR_TOUCH_IDX.items()
         ]
         return levels + [float(self._vib['frequency_hz']), float(self._vib['pulse_s'])]
+
+    def _log_brakes(self, side, force_act, stalled, brakes):
+        """Twice a second while any finger is over the deadzone."""
+        deadzone = float(self._ffb['deadzone'])
+        if not any(force_act[dof] > deadzone for dof, _ in FFB_FINGER_MAP.values()):
+            return
+        now = time.monotonic()
+        if now - self._last_brake_log[side] < 0.5:
+            return
+        self._last_brake_log[side] = now
+        parts = []
+        for finger, (dof, brake_idx) in FFB_FINGER_MAP.items():
+            mark = '*' if stalled is not None and finger in stalled else ''
+            parts.append(f"{finger}{mark} f={force_act[dof]:.0f} b={brakes[brake_idx]:.0f}")
+        logger_mp.info(f"[SG brakes {side} {self._profile.id}] " + " | ".join(parts)
+                       + f" | thumb_rot f={force_act[5]:.0f}")
 
     def _stalled_fingers(self, side, cmd_arr):
         """Fingers the Inspire is failing to close (held open of the command
@@ -395,6 +414,8 @@ class SenseGloveROS2Bridge:
             if raw <= deadzone:
                 continue
             level = (raw - deadzone) / usable_range * 100.0
+            if stalled is not None:
+                level = max(level, float(self._ffb['stall_floor']))
             brakes[brake_idx] = float(np.clip(
                 level * float(self._ffb['gain'][finger]), 0.0, 100.0))
         return brakes

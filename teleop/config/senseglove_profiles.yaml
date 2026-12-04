@@ -26,7 +26,8 @@
 #                   más abierto que lo pedido por block_margin, moviéndose a
 #                   menos de stall_speed, durante hold_s segundos),
 #                   block_margin (ángulo normalizado, 1 = abierto),
-#                   stall_speed (ángulo normalizado/s), hold_s
+#                   stall_speed (ángulo normalizado/s), hold_s,
+#                   stall_floor (freno mínimo 0-100 con el dedo trabado, solo gate: stall)
 #                   gain {thumb, index, middle, ring} (0 = desactiva ese freno)
 #   touch:          deadzone, max (unidades táctiles de la Inspire → nivel 0-100)
 #   vibration:      enabled, frequency_hz, pulse_s,
@@ -194,3 +195,16 @@ profiles:
     force_feedback:
       block_margin: 0.10
       hold_s: 0.2
+
+  SG-021:
+    base: SG-019
+    description: "SG-019 + freno a fondo (100) apenas el dedo queda trabado sobre un objeto"
+    force_feedback:
+      stall_floor: 100
+
+  SG-022:
+    base: SG-019
+    description: "SG-019 + freno mínimo 60 con el dedo trabado y satura antes (max 1500)"
+    force_feedback:
+      stall_floor: 60
+      max: 1500

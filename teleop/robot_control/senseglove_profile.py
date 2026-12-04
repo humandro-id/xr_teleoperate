@@ -78,6 +78,9 @@ DEFAULT_PROFILE = {
         'block_margin': 0.05,   # normalised angle, 1 = fully open
         'stall_speed': 0.3,     # normalised angle per second
         'hold_s': 0.1,
+        # Minimum 0-100 brake while a finger is stalled over the deadzone
+        # (gate: stall only), so light grips still lock the finger
+        'stall_floor': 0.0,
         # Multiplier on the 0-100 brake command; 0 disables that finger
         'gain': {'thumb': 1.0, 'index': 1.0, 'middle': 1.0, 'ring': 1.0},
     },
