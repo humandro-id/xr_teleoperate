@@ -32,6 +32,7 @@
 #   touch:          deadzone, max (unidades táctiles de la Inspire → nivel 0-100)
 #   vibration:      enabled, frequency_hz, pulse_s,
 #                   gain {thumb_tip, index_tip, palm_index, palm_pinky} (0 = desactiva ese motor)
+#                   palm_with_tips: multiplica la palma mientras vibra alguna punta (0 = palma muda)
 #                   Tacto Inspire → motor Nova 2: punta pulgar → thumb_tip,
 #                   punta índice → index_tip, palma lado índice → palm_index,
 #                   palma lado meñique → palm_pinky
@@ -222,3 +223,35 @@ profiles:
     touch:
       deadzone: 20
       max: 600
+
+  SG-025:
+    base: SG-021
+    description: "Frenos SG-021 + palma más suave (30%) para que no tape la vibración de las puntas"
+    vibration:
+      gain:
+        palm_index: 0.3
+        palm_pinky: 0.3
+
+  SG-026:
+    base: SG-025
+    description: "SG-025 + tacto más sensible (deadzone 20, max 1500)"
+    touch:
+      deadzone: 20
+      max: 1500
+
+  SG-027:
+    base: SG-021
+    description: "Frenos SG-021 + palma muy suave (15%) y tacto más sensible (deadzone 20, max 1500)"
+    touch:
+      deadzone: 20
+      max: 1500
+    vibration:
+      gain:
+        palm_index: 0.15
+        palm_pinky: 0.15
+
+  SG-028:
+    base: SG-026
+    description: "SG-026 + palma muda mientras vibra alguna punta (la palma tapa a las puntas)"
+    vibration:
+      palm_with_tips: 0.0

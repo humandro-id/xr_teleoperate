@@ -339,11 +339,14 @@ class SenseGloveROS2Bridge:
     def _touch_to_vibration(self, touch_levels):
         """Touch levels (0-100) → vibration_commands
         [thumb_tip, index_tip, palm_index, palm_pinky, frequency_hz, pulse_s]."""
-        levels = [
-            float(np.clip(touch_levels[touch_idx] * float(self._vib['gain'][motor]), 0.0, 100.0))
+        levels = {
+            motor: float(np.clip(touch_levels[touch_idx] * float(self._vib['gain'][motor]), 0.0, 100.0))
             for motor, touch_idx in VIBRATION_MOTOR_TOUCH_IDX.items()
-        ]
-        return levels + [float(self._vib['frequency_hz']), float(self._vib['pulse_s'])]
+        }
+        if levels['thumb_tip'] > 0.0 or levels['index_tip'] > 0.0:
+            for motor in ('palm_index', 'palm_pinky'):
+                levels[motor] *= float(self._vib['palm_with_tips'])
+        return list(levels.values()) + [float(self._vib['frequency_hz']), float(self._vib['pulse_s'])]
 
     def _log_vibration(self, side, vib):
         """Twice a second while any motor vibrates."""

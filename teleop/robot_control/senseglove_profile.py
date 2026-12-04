@@ -94,6 +94,9 @@ DEFAULT_PROFILE = {
         'enabled': True,
         # Multiplier on the 0-100 level; 0 disables that motor
         'gain': {'thumb_tip': 1.0, 'index_tip': 1.0, 'palm_index': 1.0, 'palm_pinky': 1.0},
+        # Palm motors drown out the fingertips when both vibrate: while any
+        # fingertip vibrates, palm levels are multiplied by this (0 = mute)
+        'palm_with_tips': 1.0,
         'frequency_hz': 180.0,
         # Must be longer than 1 / timing.bridge_rate_hz to feel continuous
         'pulse_s': 0.1,
