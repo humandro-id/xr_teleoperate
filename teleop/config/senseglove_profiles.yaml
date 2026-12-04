@@ -208,3 +208,17 @@ profiles:
     force_feedback:
       stall_floor: 60
       max: 1500
+
+  SG-023:
+    base: SG-021
+    description: "Frenos SG-021 + tacto más sensible: vibra con contacto leve (deadzone 20, max 1500)"
+    touch:
+      deadzone: 20
+      max: 1500
+
+  SG-024:
+    base: SG-021
+    description: "Frenos SG-021 + tacto muy sensible: vibración a fondo con poca presión (deadzone 20, max 600)"
+    touch:
+      deadzone: 20
+      max: 600

@@ -213,6 +213,7 @@ class SenseGloveROS2Bridge:
         self._stall_since = {'left': {}, 'right': {}}
         self._stalled = {'left': set(), 'right': set()}
         self._last_brake_log = {'left': 0.0, 'right': 0.0}
+        self._last_vib_log = {'left': 0.0, 'right': 0.0}
         self._names_logged_l = False
         self._names_logged_r = False
         self._latest_left_msg = None
@@ -328,10 +329,12 @@ class SenseGloveROS2Bridge:
             with self._right_touch_arr.get_lock():
                 right_touch = list(self._right_touch_arr[:])
 
-            self._left_vib_pub.publish(
-                self._build_haptics_msg(None, self._touch_to_vibration(left_touch)))
-            self._right_vib_pub.publish(
-                self._build_haptics_msg(None, self._touch_to_vibration(right_touch)))
+            left_vib = self._touch_to_vibration(left_touch)
+            right_vib = self._touch_to_vibration(right_touch)
+            self._left_vib_pub.publish(self._build_haptics_msg(None, left_vib))
+            self._right_vib_pub.publish(self._build_haptics_msg(None, right_vib))
+            self._log_vibration('left', left_vib)
+            self._log_vibration('right', right_vib)
 
     def _touch_to_vibration(self, touch_levels):
         """Touch levels (0-100) → vibration_commands
@@ -341,6 +344,17 @@ class SenseGloveROS2Bridge:
             for motor, touch_idx in VIBRATION_MOTOR_TOUCH_IDX.items()
         ]
         return levels + [float(self._vib['frequency_hz']), float(self._vib['pulse_s'])]
+
+    def _log_vibration(self, side, vib):
+        """Twice a second while any motor vibrates."""
+        if not any(level > 0.0 for level in vib[:len(VIBRATION_MOTOR_TOUCH_IDX)]):
+            return
+        now = time.monotonic()
+        if now - self._last_vib_log[side] < 0.5:
+            return
+        self._last_vib_log[side] = now
+        parts = [f"{motor}={level:.0f}" for motor, level in zip(VIBRATION_MOTOR_TOUCH_IDX, vib)]
+        logger_mp.info(f"[SG vib {side} {self._profile.id}] " + " | ".join(parts))
 
     def _log_brakes(self, side, force_act, stalled, brakes):
         """Twice a second while any finger is over the deadzone."""
