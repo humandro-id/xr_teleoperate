@@ -18,8 +18,10 @@
 #   mapping:
 #     finger_ranges: <finger>_<mcp|pip|dip>: [abierto, cerrado] en rad
 #     thumb:         yaw_invert {left, right}, adapt_inner_frac,
-#                    adapt_min_span, pitch_close_frac
+#                    adapt_min_span, pitch_close_frac,
+#                    pitch_source (max_abs | pip_dip)
 #   force_feedback: enabled, deadzone, max (unidades force_act 0-4096),
+#                   force_sign (abs | positive: solo fuerza de cierre),
 #                   gain {thumb, index, middle, ring} (0 = desactiva ese freno)
 #   touch:          deadzone, max (unidades táctiles de la Inspire → nivel 0-100)
 #   vibration:      enabled, frequency_hz, pulse_s,
@@ -168,3 +170,9 @@ profiles:
       bridge_rate_hz: 60.0
     inspire:
       speed_set: 1000
+
+  SG-018:
+    base: SG-017
+    description: "SG-017 + frenos solo con fuerza de cierre (sin freno falso con la mano abierta)"
+    force_feedback:
+      force_sign: positive

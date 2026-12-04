@@ -60,6 +60,11 @@ DEFAULT_PROFILE = {
     },
     'force_feedback': {
         'enabled': True,
+        # How force_act becomes contact force:
+        #   abs:      |force_act| (original)
+        #   positive: only closing force; the negative force a finger makes
+        #             against its open stop does not brake
+        'force_sign': 'abs',
         # Inspire force_act units (0-4096)
         'deadzone': 200,
         'max': 3300,

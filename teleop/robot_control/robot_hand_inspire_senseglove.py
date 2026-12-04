@@ -222,6 +222,8 @@ class SenseGloveROS2Bridge:
 
         self._yaw_range = {'left': _yaw(), 'right': _yaw()}
         self._pitch_range = {'left': _pitch(), 'right': _pitch()}
+        if self._ffb['force_sign'] not in ('abs', 'positive'):
+            raise ValueError(f"force_feedback.force_sign must be abs or positive, got {self._ffb['force_sign']!r}")
         self._pitch_source = thumb_cfg['pitch_source']
         if self._pitch_source not in ('max_abs', 'pip_dip'):
             raise ValueError(f"mapping.thumb.pitch_source must be max_abs or pip_dip, got {self._pitch_source!r}")
@@ -341,8 +343,10 @@ class SenseGloveROS2Bridge:
         deadzone = float(self._ffb['deadzone'])
         usable_range = max(float(self._ffb['max']) - deadzone, 1.0)
 
+        positive_only = self._ffb['force_sign'] == 'positive'
         for finger, (inspire_dof, brake_idx) in FFB_FINGER_MAP.items():
-            raw = abs(force_act[inspire_dof])
+            force = force_act[inspire_dof]
+            raw = max(force, 0.0) if positive_only else abs(force)
             if raw <= deadzone:
                 continue
             level = (raw - deadzone) / usable_range * 100.0
