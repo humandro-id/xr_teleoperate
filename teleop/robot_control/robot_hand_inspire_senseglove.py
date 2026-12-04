@@ -182,7 +182,8 @@ class SenseGloveROS2Bridge:
     def __init__(self, profile,
                  left_mapped_array, right_mapped_array,
                  left_force_array=None, right_force_array=None,
-                 left_touch_array=None, right_touch_array=None):
+                 left_touch_array=None, right_touch_array=None,
+                 left_state_array=None, right_state_array=None):
         import rclpy
         from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy, qos_profile_sensor_data
         from sensor_msgs.msg import JointState
@@ -208,6 +209,10 @@ class SenseGloveROS2Bridge:
         self._right_force_arr = right_force_array
         self._left_touch_arr = left_touch_array
         self._right_touch_arr = right_touch_array
+        self._state_arr = {'left': left_state_array, 'right': right_state_array}
+        self._prev_act = {'left': None, 'right': None}
+        self._prev_act_t = {'left': None, 'right': None}
+        self._stall_since = {'left': {}, 'right': {}}
         self._names_logged_l = False
         self._names_logged_r = False
         self._latest_left_msg = None
@@ -224,6 +229,8 @@ class SenseGloveROS2Bridge:
         self._pitch_range = {'left': _pitch(), 'right': _pitch()}
         if self._ffb['force_sign'] not in ('abs', 'positive'):
             raise ValueError(f"force_feedback.force_sign must be abs or positive, got {self._ffb['force_sign']!r}")
+        if self._ffb['gate'] not in ('none', 'stall'):
+            raise ValueError(f"force_feedback.gate must be none or stall, got {self._ffb['gate']!r}")
         self._pitch_source = thumb_cfg['pitch_source']
         if self._pitch_source not in ('max_abs', 'pip_dip'):
             raise ValueError(f"mapping.thumb.pitch_source must be max_abs or pip_dip, got {self._pitch_source!r}")
@@ -304,10 +311,13 @@ class SenseGloveROS2Bridge:
             with self._right_force_arr.get_lock():
                 right_force = list(self._right_force_arr[:])
 
-            self._left_haptics_pub.publish(
-                self._build_haptics_msg(LEFT_HAPTICS_JOINTS, self._force_to_brakes(left_force)))
-            self._right_haptics_pub.publish(
-                self._build_haptics_msg(RIGHT_HAPTICS_JOINTS, self._force_to_brakes(right_force)))
+            left_stalled = self._stalled_fingers('left', self._left_arr)
+            right_stalled = self._stalled_fingers('right', self._right_arr)
+
+            self._left_haptics_pub.publish(self._build_haptics_msg(
+                LEFT_HAPTICS_JOINTS, self._force_to_brakes(left_force, left_stalled)))
+            self._right_haptics_pub.publish(self._build_haptics_msg(
+                RIGHT_HAPTICS_JOINTS, self._force_to_brakes(right_force, right_stalled)))
 
         # Publish vibration from Inspire touch sensors
         if self._vib['enabled'] and self._left_touch_arr is not None:
@@ -330,11 +340,44 @@ class SenseGloveROS2Bridge:
         ]
         return levels + [float(self._vib['frequency_hz']), float(self._vib['pulse_s'])]
 
-    def _force_to_brakes(self, force_act):
+    def _stalled_fingers(self, side, cmd_arr):
+        """Fingers the Inspire is failing to close (held open of the command
+        and not moving) for at least hold_s. None when the gate is off or
+        there is no hand state."""
+        state_arr = self._state_arr[side]
+        if self._ffb['gate'] != 'stall' or state_arr is None:
+            return None
+
+        now = time.monotonic()
+        with state_arr.get_lock():
+            act = list(state_arr[:])
+        with cmd_arr.get_lock():
+            cmd = list(cmd_arr[:])
+        prev, prev_t = self._prev_act[side], self._prev_act_t[side]
+        self._prev_act[side], self._prev_act_t[side] = act, now
+
+        stall_since = self._stall_since[side]
+        stalled = set()
+        if prev is None or now <= prev_t:
+            return stalled
+        dt = now - prev_t
+        for finger, (inspire_dof, _) in FFB_FINGER_MAP.items():
+            blocked = act[inspire_dof] - cmd[inspire_dof] > float(self._ffb['block_margin'])
+            still = abs(act[inspire_dof] - prev[inspire_dof]) / dt < float(self._ffb['stall_speed'])
+            if not (blocked and still):
+                stall_since.pop(finger, None)
+                continue
+            since = stall_since.setdefault(finger, now)
+            if now - since >= float(self._ffb['hold_s']):
+                stalled.add(finger)
+        return stalled
+
+    def _force_to_brakes(self, force_act, stalled=None):
         """Convert Inspire force_act[6] to SenseGlove 9-element haptics array.
 
         Mapping: force <= deadzone → brake 0, force >= max → brake 100,
-        linear in between, then scaled by the per-finger gain.
+        linear in between, then scaled by the per-finger gain. When
+        ``stalled`` is given, only those fingers may brake.
         """
         brakes = [0.0] * NUM_HAPTICS_JOINTS
         if not self._ffb['enabled']:
@@ -345,6 +388,8 @@ class SenseGloveROS2Bridge:
 
         positive_only = self._ffb['force_sign'] == 'positive'
         for finger, (inspire_dof, brake_idx) in FFB_FINGER_MAP.items():
+            if stalled is not None and finger not in stalled:
+                continue
             force = force_act[inspire_dof]
             raw = max(force, 0.0) if positive_only else abs(force)
             if raw <= deadzone:
@@ -575,6 +620,8 @@ class Inspire_Controller_SenseGlove:
                 None if self.simulation_mode else self.right_hand_force_array,
                 None if self.simulation_mode else self.left_hand_touch_array,
                 None if self.simulation_mode else self.right_hand_touch_array,
+                None if self.simulation_mode else self.left_hand_state_array,
+                None if self.simulation_mode else self.right_hand_state_array,
             )
         except Exception as e:
             print(e)

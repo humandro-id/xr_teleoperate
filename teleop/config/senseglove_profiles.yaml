@@ -22,6 +22,11 @@
 #                    pitch_source (max_abs | pip_dip)
 #   force_feedback: enabled, deadzone, max (unidades force_act 0-4096),
 #                   force_sign (abs | positive: solo fuerza de cierre),
+#                   gate (none | stall: frena solo si el dedo Inspire quedó
+#                   más abierto que lo pedido por block_margin, moviéndose a
+#                   menos de stall_speed, durante hold_s segundos),
+#                   block_margin (ángulo normalizado, 1 = abierto),
+#                   stall_speed (ángulo normalizado/s), hold_s
 #                   gain {thumb, index, middle, ring} (0 = desactiva ese freno)
 #   touch:          deadzone, max (unidades táctiles de la Inspire → nivel 0-100)
 #   vibration:      enabled, frequency_hz, pulse_s,
@@ -176,3 +181,16 @@ profiles:
     description: "SG-017 + frenos solo con fuerza de cierre (sin freno falso con la mano abierta)"
     force_feedback:
       force_sign: positive
+
+  SG-019:
+    base: SG-018
+    description: "SG-018 + freno solo con el dedo Inspire trabado (sin freno falso al moverse o con la mano vacía)"
+    force_feedback:
+      gate: stall
+
+  SG-020:
+    base: SG-019
+    description: "SG-019 más estricto: el dedo debe quedar 10% más abierto que lo pedido durante 0.2 s"
+    force_feedback:
+      block_margin: 0.10
+      hold_s: 0.2

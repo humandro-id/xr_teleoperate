@@ -68,6 +68,16 @@ DEFAULT_PROFILE = {
         # Inspire force_act units (0-4096)
         'deadzone': 200,
         'max': 3300,
+        # When a finger may brake:
+        #   none:  whenever force_act is over the deadzone
+        #   stall: only while the Inspire finger is held more open than
+        #          commanded (by block_margin) and barely moving (stall_speed)
+        #          for hold_s, i.e. something stops it; motion load and an
+        #          empty hand reaching its target do not brake
+        'gate': 'none',
+        'block_margin': 0.05,   # normalised angle, 1 = fully open
+        'stall_speed': 0.3,     # normalised angle per second
+        'hold_s': 0.1,
         # Multiplier on the 0-100 brake command; 0 disables that finger
         'gain': {'thumb': 1.0, 'index': 1.0, 'middle': 1.0, 'ring': 1.0},
     },
