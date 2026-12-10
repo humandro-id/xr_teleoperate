@@ -668,6 +668,8 @@ class Inspire_Controller_SenseGlove:
             raise ValueError(f"touch.regions must be top or all, got {self._touch_cfg['regions']!r}")
         self._touch_baseline = {side: TouchBaseline(self._touch_cfg['baseline_s'])
                                 for side in ('left', 'right')}
+        self._touch_log = {side: {'last': time.monotonic(), 'count': 0, 'peak': {}}
+                           for side in ('left', 'right')}
         self._force_set, self._speed_set = profile.inspire_settings()
         self._settings_resend_s = float(profile['inspire']['resend_s'])
         set_senseglove_mount_offset(profile['mount_offset'])
@@ -868,7 +870,7 @@ class Inspire_Controller_SenseGlove:
         """Map touch sensor array data to mean values in a compact array for 
            the SenseGlove
         """
-        region_values = touch_region_values(touch_data)
+        region_values = raw_values = touch_region_values(touch_data)
         baseline = self._touch_baseline[side]
         if baseline.update(region_values):
             region_values = {name: max(value - baseline.values.get(name, 0.0), 0.0)
@@ -886,7 +888,28 @@ class Inspire_Controller_SenseGlove:
         touch_array = np.clip(
                     (touch_array - deadzone) / usable_range * 100.0, 0.0, 100.0)
 
+        self._log_touch(side, raw_values, baseline, touch_array)
         return touch_array
+
+    def _log_touch(self, side, raw_values, baseline, touch_array):
+        """Every 2 s: messages/s and, per region, peak raw value / baseline,
+        plus the peak channel levels [palm_pinky, palm_index, thumb, index]."""
+        log = self._touch_log[side]
+        log['count'] += 1
+        for name, value in raw_values.items():
+            log['peak'][name] = max(log['peak'].get(name, 0.0), value)
+        log['peak']['_levels'] = np.maximum(log['peak'].get('_levels', 0.0), touch_array)
+        now = time.monotonic()
+        elapsed = now - log['last']
+        if elapsed < 2.0:
+            return
+        short = lambda name: name.replace('finger', '').replace('_touch', '')
+        regions = " ".join(f"{short(name)}={value:.0f}/{baseline.values.get(name, 0.0):.0f}"
+                           for name, value in log['peak'].items() if name != '_levels')
+        levels = " ".join(f"{v:.0f}" for v in log['peak']['_levels'])
+        logger_mp.info(f"[SG touch {side}] {log['count'] / elapsed:.0f} msg/s"
+                       f" baseline={'ok' if baseline.ready else 'pending'} | {regions} | levels {levels}")
+        log.update(last=now, count=0, peak={})
 
             
 
