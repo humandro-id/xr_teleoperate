@@ -41,6 +41,8 @@
 #                   refresh_s: modo sostenido; reenvía la onda solo si un nivel cambia en
 #                   hysteresis o cada refresh_s (< pulse_s), y corta el motor al soltar
 #                   (null = reenvía en cada comando, se siente pulsante)
+#                   pulse_s: 0 = modo continuo en vibration_levels_node (onda infinita;
+#                   requiere la versión del nodo del 10 de diciembre en la máquina del guante)
 #                   Tacto Inspire → motor Nova 2: punta pulgar → thumb_tip,
 #                   punta índice → index_tip, palma lado índice → palm_index,
 #                   palma lado meñique → palm_pinky
@@ -291,3 +293,9 @@ profiles:
       pulse_s: 0.5
       refresh_s: 0.4
       hysteresis: 10.0
+
+  SG-033:
+    base: SG-031
+    description: "SG-031 + vibración continua: onda infinita en el guante (pulse_s 0), cambia solo si el nivel varía y se corta al soltar"
+    vibration:
+      pulse_s: 0.0
