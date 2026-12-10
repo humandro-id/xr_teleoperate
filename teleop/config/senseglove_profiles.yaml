@@ -265,3 +265,9 @@ profiles:
     touch:
       regions: all
       baseline_s: 2.0
+
+  SG-030:
+    base: SG-029
+    description: "SG-029 + deadzone 150: la yema queda marcando 50-120 después de soltar y no debe vibrar"
+    touch:
+      deadzone: 150
