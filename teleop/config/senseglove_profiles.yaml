@@ -299,3 +299,9 @@ profiles:
     description: "SG-031 + vibración continua: onda infinita en el guante (pulse_s 0), cambia solo si el nivel varía y se corta al soltar"
     vibration:
       pulse_s: 0.0
+
+  SG-034:
+    base: SG-033
+    description: "SG-033 + deadzone 300: la vibración se corta antes al soltar (la presión baja de a poco mientras la Inspire abre)"
+    touch:
+      deadzone: 300
