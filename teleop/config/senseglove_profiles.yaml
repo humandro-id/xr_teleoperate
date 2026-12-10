@@ -36,6 +36,8 @@
 #   vibration:      enabled, frequency_hz, pulse_s,
 #                   gain {thumb_tip, index_tip, palm_index, palm_pinky} (0 = desactiva ese motor)
 #                   palm_with_tips: multiplica la palma mientras vibra alguna punta (0 = palma muda)
+#                   rate_hz: comandos de vibración por segundo (null = timing.bridge_rate_hz);
+#                   cada comando reinicia la onda de los motores. pulse_s debe ser > 1 / rate_hz
 #                   Tacto Inspire → motor Nova 2: punta pulgar → thumb_tip,
 #                   punta índice → index_tip, palma lado índice → palm_index,
 #                   palma lado meñique → palm_pinky
@@ -271,3 +273,10 @@ profiles:
     description: "SG-029 + deadzone 150: la yema queda marcando 50-120 después de soltar y no debe vibrar"
     touch:
       deadzone: 150
+
+  SG-031:
+    base: SG-030
+    description: "SG-030 + vibración enviada 10 veces por segundo (no 60) con pulsos de 0.15 s"
+    vibration:
+      rate_hz: 10.0
+      pulse_s: 0.15

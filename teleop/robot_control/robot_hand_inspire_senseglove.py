@@ -285,6 +285,9 @@ class SenseGloveROS2Bridge:
         self._stalled = {'left': set(), 'right': set()}
         self._last_brake_log = {'left': 0.0, 'right': 0.0}
         self._last_vib_log = {'left': 0.0, 'right': 0.0}
+        rate = self._vib['rate_hz']
+        self._vib_period = None if rate is None else 1.0 / float(rate)
+        self._last_vib_pub = 0.0
         self._names_logged_l = False
         self._names_logged_r = False
         self._latest_left_msg = None
@@ -394,7 +397,10 @@ class SenseGloveROS2Bridge:
             self._log_brakes('right', right_force, right_stalled, right_brakes)
 
         # Publish vibration from Inspire touch sensors
-        if self._vib['enabled'] and self._left_touch_arr is not None:
+        now = time.monotonic()
+        vib_due = self._vib_period is None or now - self._last_vib_pub >= self._vib_period
+        if self._vib['enabled'] and self._left_touch_arr is not None and vib_due:
+            self._last_vib_pub = now
             with self._left_touch_arr.get_lock():
                 left_touch = list(self._left_touch_arr[:])
             with self._right_touch_arr.get_lock():

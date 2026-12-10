@@ -104,6 +104,10 @@ DEFAULT_PROFILE = {
         # Palm motors drown out the fingertips when both vibrate: while any
         # fingertip vibrates, palm levels are multiplied by this (0 = mute)
         'palm_with_tips': 1.0,
+        # Vibration commands per second; every command restarts each motor's
+        # waveform, so sending at the full bridge rate can keep the motors
+        # from ramping up. null = timing.bridge_rate_hz
+        'rate_hz': None,
         'frequency_hz': 180.0,
         # Must be longer than 1 / timing.bridge_rate_hz to feel continuous
         'pulse_s': 0.1,
