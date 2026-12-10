@@ -111,6 +111,12 @@ DEFAULT_PROFILE = {
         'frequency_hz': 180.0,
         # Must be longer than 1 / timing.bridge_rate_hz to feel continuous
         'pulse_s': 0.1,
+        # Hold mode: instead of re-sending every command (each restart is felt
+        # as a pulse), re-send only when a level moves by hysteresis or every
+        # refresh_s (must be < pulse_s), and cut a motor off when its level
+        # drops to 0. null = send every command
+        'refresh_s': None,
+        'hysteresis': 10.0,
     },
     'inspire': {
         # One number for all motors or a list of 6 in Inspire motor order

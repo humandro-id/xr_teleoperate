@@ -38,6 +38,9 @@
 #                   palm_with_tips: multiplica la palma mientras vibra alguna punta (0 = palma muda)
 #                   rate_hz: comandos de vibración por segundo (null = timing.bridge_rate_hz);
 #                   cada comando reinicia la onda de los motores. pulse_s debe ser > 1 / rate_hz
+#                   refresh_s: modo sostenido; reenvía la onda solo si un nivel cambia en
+#                   hysteresis o cada refresh_s (< pulse_s), y corta el motor al soltar
+#                   (null = reenvía en cada comando, se siente pulsante)
 #                   Tacto Inspire → motor Nova 2: punta pulgar → thumb_tip,
 #                   punta índice → index_tip, palma lado índice → palm_index,
 #                   palma lado meñique → palm_pinky
@@ -280,3 +283,11 @@ profiles:
     vibration:
       rate_hz: 10.0
       pulse_s: 0.15
+
+  SG-032:
+    base: SG-031
+    description: "SG-031 + vibración sostenida: onda de 0.5 s reenviada cada 0.4 s o si el nivel cambia 10, corte al soltar"
+    vibration:
+      pulse_s: 0.5
+      refresh_s: 0.4
+      hysteresis: 10.0

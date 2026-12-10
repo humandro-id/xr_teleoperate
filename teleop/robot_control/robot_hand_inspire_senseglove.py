@@ -170,6 +170,11 @@ VIBRATION_MOTOR_TOUCH_IDX = {
     'palm_index': 1,
     'palm_pinky': 0,
 }
+# Hold-mode cut-off pulse: vibration_levels_node skips levels <= 1, and the
+# SDK clamps sustain to >= 0.01 s
+VIB_STOP_LEVEL = 1.5
+VIB_STOP_PULSE_S = 0.01
+
 
 def _euler_to_se3(rx_deg, ry_deg, rz_deg, tx=0.0, ty=0.0, tz=0.0):
     """Build a 4x4 SE(3) matrix from Euler angles (XYZ intrinsic) + translation."""
@@ -288,6 +293,11 @@ class SenseGloveROS2Bridge:
         rate = self._vib['rate_hz']
         self._vib_period = None if rate is None else 1.0 / float(rate)
         self._last_vib_pub = 0.0
+        refresh = self._vib['refresh_s']
+        if refresh is not None and float(refresh) >= float(self._vib['pulse_s']):
+            raise ValueError(f"vibration.refresh_s ({refresh}) must be < pulse_s ({self._vib['pulse_s']})")
+        self._vib_sent = {side: [0.0] * len(VIBRATION_MOTOR_TOUCH_IDX) for side in ('left', 'right')}
+        self._vib_sent_t = {'left': 0.0, 'right': 0.0}
         self._names_logged_l = False
         self._names_logged_r = False
         self._latest_left_msg = None
@@ -408,8 +418,8 @@ class SenseGloveROS2Bridge:
 
             left_vib = self._touch_to_vibration(left_touch)
             right_vib = self._touch_to_vibration(right_touch)
-            self._left_vib_pub.publish(self._build_haptics_msg(None, left_vib))
-            self._right_vib_pub.publish(self._build_haptics_msg(None, right_vib))
+            self._publish_vibration('left', self._left_vib_pub, left_vib, now)
+            self._publish_vibration('right', self._right_vib_pub, right_vib, now)
             self._log_vibration('left', left_vib)
             self._log_vibration('right', right_vib)
 
@@ -424,6 +434,34 @@ class SenseGloveROS2Bridge:
             for motor in ('palm_index', 'palm_pinky'):
                 levels[motor] *= float(self._vib['palm_with_tips'])
         return list(levels.values()) + [float(self._vib['frequency_hz']), float(self._vib['pulse_s'])]
+
+    def _publish_vibration(self, side, pub, vib, now):
+        """Stream mode sends every command; hold mode (refresh_s set) re-sends
+        only on a level change or before the pulse runs out."""
+        refresh = self._vib['refresh_s']
+        if refresh is None:
+            pub.publish(self._build_haptics_msg(None, vib))
+            return
+
+        n = len(VIBRATION_MOTOR_TOUCH_IDX)
+        levels, frequency = vib[:n], vib[n]
+        sent = self._vib_sent[side]
+        stopped = [i for i in range(n) if sent[i] > 0.0 and levels[i] <= 0.0]
+        if stopped:
+            # A near-silent minimum-length pulse replaces the running waveform
+            stop = [VIB_STOP_LEVEL if i in stopped else 0.0 for i in range(n)]
+            pub.publish(self._build_haptics_msg(None, stop + [frequency, VIB_STOP_PULSE_S]))
+            for i in stopped:
+                sent[i] = 0.0
+
+        hysteresis = float(self._vib['hysteresis'])
+        changed = any(level > 0.0 and (prev <= 0.0 or abs(level - prev) >= hysteresis)
+                      for level, prev in zip(levels, sent))
+        due = now - self._vib_sent_t[side] >= float(refresh)
+        if any(level > 0.0 for level in levels) and (changed or due):
+            pub.publish(self._build_haptics_msg(None, vib))
+            self._vib_sent[side] = list(levels)
+            self._vib_sent_t[side] = now
 
     def _log_vibration(self, side, vib):
         """Twice a second while any motor vibrates."""
